@@ -47,9 +47,12 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--llm",
-        choices=["off", "on"],
-        default="off",
-        help="Use Ollama to check names and revision dates against the page.",
+        choices=["off", "auto", "on"],
+        default="auto",
+        help=(
+            "Use Ollama for names and dates. Default: auto (fallback only). "
+            "Use off for rules alone or on to also check clear results."
+        ),
     )
 
     args = parser.parse_args()

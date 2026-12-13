@@ -42,7 +42,15 @@ def trade_name(page: pymupdf.Page, mode: str) -> str:
 
     # A final image can contain a different name from the text beneath it.
     if covered:
-        raise ValueError("Trade name may be covered")
+        # A model can pick the only option even when it is visibly wrong.
+        # Never reinstate a lone hidden value as the product name.
+        if len(set(names)) == 1:
+            raise ValueError("The only trade name in the text is covered")
+        if mode == "off":
+            raise ValueError("Trade name may be covered and model use is off")
+        log.info("Section 1.1 | final name covered")
+
+        return llm.choose("trade name", reader.render_name_row(page, label), names)
 
     # The reader has checked that every earlier value was covered.
     name = names[-1]
@@ -88,19 +96,25 @@ def revision_date(page: pymupdf.Page, mode: str) -> str:
     if len(dates) > 1:
         raise ValueError("Conflicting revision dates in the header")
 
-    if not dates:
+    labelled = dates.pop() if dates else None
+    if labelled:
+        log.info("Header | labelled revision date | %s", labelled)
+
+        if mode != "on":
+            return labelled
+    elif mode == "off":
         raise ValueError("No labelled revision date in the header")
 
-    labelled = dates.pop()
-    log.info("Header | labelled revision date | %s", labelled)
-    if mode != "on":
-        return labelled
-
+    # Without a label, let the model choose between the header's dates. It
+    # tends to accept a lone option even when wrong, so one date needs review.
     candidates = list(dict.fromkeys(re.findall(DATE, header)))
+    if not labelled and len(candidates) < 2:
+        raise ValueError("No revision date label and fewer than two dates in the header")
+
     choice = llm.choose("revision date", reader.render_header(page), candidates)
     selected = parse_date(choice)
 
-    if selected != labelled:
+    if labelled and selected != labelled:
         raise ValueError(
             f"Labelled date {labelled} conflicts with model choice {selected}"
         )
@@ -140,7 +154,7 @@ def hazard_codes(document: pymupdf.Document) -> list[str]:
     return codes
 
 
-def extract_pdf(path: Path, mode: str = "off") -> dict:
+def extract_pdf(path: Path, mode: str = "auto") -> dict:
     """Build one CSV row. A failed field stays empty and gets a reason."""
     row = {
         "source_file": path.name,
