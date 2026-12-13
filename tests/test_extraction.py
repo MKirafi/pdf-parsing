@@ -1,5 +1,6 @@
 """Verify the supplied sheets and deliberately ambiguous examples without a server."""
 
+import csv
 import logging
 from pathlib import Path
 
@@ -7,6 +8,7 @@ import pymupdf
 import pytest
 
 from extract import extract_pdf, hazard_codes, revision_date, trade_name
+from run_extraction import run
 
 ROOT = Path(__file__).resolve().parents[1]
 INPUT = ROOT / "input"
@@ -134,3 +136,16 @@ def test_unsupported_suffix_cannot_disappear_from_a_list():
         page.insert_text((50, 50), "2.2 Label elements\nH225 H361f\n2.3 Other hazards")
         with pytest.raises(ValueError, match="H361f"):
             hazard_codes(document)
+
+
+def test_batch_continues_after_a_damaged_pdf(tmp_path):
+    broken = tmp_path / "unreadable.pdf"
+    broken.write_bytes(b"invalid")
+    output = tmp_path / "products.csv"
+    assert run([broken, INPUT / SAMPLES[0][0]], output) == 1
+
+    with output.open(encoding="utf-8", newline="") as stream:
+        failed, valid = csv.DictReader(stream)
+    assert failed["error"].startswith("PDF:")
+    assert valid["hazard_statements"] == "EUH208, EUH210"
+    assert valid["error"] == ""
