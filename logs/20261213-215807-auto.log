@@ -1,0 +1,34 @@
+2026-12-13 21:58:07,745 INFO Python 3.12.5 | PyMuPDF 1.26.3 | llm=auto
+2026-12-13 21:58:07,745 INFO Configured model=qwen3-vl:2b-instruct settings={'temperature': 0, 'seed': 42, 'num_ctx': 4096, 'num_predict': 64} think=False
+2026-12-13 21:58:07,750 INFO Reading image-fallback.pdf
+2026-12-13 21:58:07,782 INFO Section 1.1 | candidate='Mareva Finish 24' coverage=full
+2026-12-13 21:58:07,782 INFO Section 1.1 | candidate='Mareva Basis 10' coverage=full
+2026-12-13 21:58:07,782 INFO Section 1.1 | final name covered
+2026-12-13 21:58:08,322 INFO Asking qwen3-vl:2b-instruct for trade name | candidates={'A': 'Mareva Finish 24', 'B': 'Mareva Basis 10'}
+2026-12-13 21:58:29,079 INFO Ollama trade name | elapsed=20.740s
+2026-12-13 21:58:29,079 INFO Model choice for trade name = 'A'
+2026-12-13 21:58:29,085 INFO Header | labelled revision date | 14/05/2026
+2026-12-13 21:58:29,088 INFO Section 2.2 | codes=['H315', 'EUH066']
+2026-12-13 21:58:29,088 INFO image-fallback.pdf | ok
+2026-12-13 21:58:29,089 INFO Reading missing-candidate.pdf
+2026-12-13 21:58:29,112 INFO Section 1.1 | candidate='Mareva Basis 10' coverage=full
+2026-12-13 21:58:29,114 INFO Header | labelled revision date | 14/05/2026
+2026-12-13 21:58:29,116 INFO Section 2.2 | codes=['H315', 'EUH066']
+2026-12-13 21:58:29,116 WARNING missing-candidate.pdf | trade_name: The only trade name in the text is covered
+2026-12-13 21:58:29,116 INFO Reading semantic-date.pdf
+2026-12-13 21:58:29,126 INFO Section 1.1 | candidate='Mareva Finish 24' coverage=none
+2026-12-13 21:58:29,126 INFO Section 1.1 | single trade name | 'Mareva Finish 24'
+2026-12-13 21:58:29,149 INFO Asking qwen3-vl:2b-instruct for revision date | candidates={'A': '05-03-2024', 'B': '27-05-2026', 'C': '14-05-2026'}
+2026-12-13 21:58:47,353 INFO Ollama revision date | elapsed=18.203s
+2026-12-13 21:58:47,353 INFO Model choice for revision date = 'C'
+2026-12-13 21:58:47,355 INFO Section 2.2 | codes=['H315', 'EUH066']
+2026-12-13 21:58:47,355 INFO semantic-date.pdf | ok
+2026-12-13 21:58:47,355 INFO Reading table-date.pdf
+2026-12-13 21:58:47,363 INFO Section 1.1 | candidate='Mareva Finish 24' coverage=none
+2026-12-13 21:58:47,363 INFO Section 1.1 | single trade name | 'Mareva Finish 24'
+2026-12-13 21:58:47,386 INFO Asking qwen3-vl:2b-instruct for revision date | candidates={'A': '20/05/2026', 'B': '01/06/2026'}
+2026-12-13 21:59:09,004 INFO Ollama revision date | elapsed=21.618s
+2026-12-13 21:59:09,004 INFO Model choice for revision date = 'A'
+2026-12-13 21:59:09,006 INFO Section 2.2 | codes=['H315', 'EUH066']
+2026-12-13 21:59:09,006 INFO table-date.pdf | ok
+2026-12-13 21:59:09,007 INFO Finished | files=4 errors=1 output=results.csv

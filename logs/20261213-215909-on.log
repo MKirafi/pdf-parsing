@@ -1,0 +1,41 @@
+2026-12-13 21:59:09,429 INFO Python 3.12.5 | PyMuPDF 1.26.3 | llm=on
+2026-12-13 21:59:09,429 INFO Configured model=qwen3-vl:2b-instruct settings={'temperature': 0, 'seed': 42, 'num_ctx': 4096, 'num_predict': 64} think=False
+2026-12-13 21:59:09,429 INFO Reading assSDS-120636860.pdf
+2026-12-13 21:59:09,441 INFO Section 1.1 | candidate='Super Silicone Kitchen' coverage=full
+2026-12-13 21:59:09,442 INFO Section 1.1 | candidate='GRF SILICONE S-200 TR CQ 300ML*12 L001' coverage=none
+2026-12-13 21:59:09,442 INFO Section 1.1 | Picked last name in drawing order | 'GRF SILICONE S-200 TR CQ 300ML*12 L001'
+2026-12-13 21:59:09,978 INFO Asking qwen3-vl:2b-instruct for trade name | candidates={'A': 'Super Silicone Kitchen', 'B': 'GRF SILICONE S-200 TR CQ 300ML*12 L001'}
+2026-12-13 21:59:32,200 INFO Ollama trade name | elapsed=22.221s
+2026-12-13 21:59:32,200 INFO Model choice for trade name = 'B'
+2026-12-13 21:59:32,206 INFO Header | labelled revision date | 15/07/2026
+2026-12-13 21:59:32,238 INFO Asking qwen3-vl:2b-instruct for revision date | candidates={'A': '15.07.2026'}
+2026-12-13 21:59:59,719 INFO Ollama revision date | elapsed=27.480s
+2026-12-13 21:59:59,719 INFO Model choice for revision date = 'A'
+2026-12-13 21:59:59,763 INFO Section 2.2 | codes=['EUH208', 'EUH210']
+2026-12-13 21:59:59,764 INFO assSDS-120636860.pdf | ok
+2026-12-13 21:59:59,764 INFO Reading assSDS-123006278.pdf
+2026-12-13 21:59:59,786 INFO Section 1.1 | candidate='Kroon-Oil Fuel Optimix 2T' coverage=none
+2026-12-13 21:59:59,786 INFO Section 1.1 | single trade name | 'Kroon-Oil Fuel Optimix 2T'
+2026-12-13 21:59:59,791 INFO Asking qwen3-vl:2b-instruct for trade name | candidates={'A': 'Kroon-Oil Fuel Optimix 2T'}
+2026-12-13 22:00:19,722 INFO Ollama trade name | elapsed=19.932s
+2026-12-13 22:00:19,722 INFO Model choice for trade name = 'A'
+2026-12-13 22:00:19,727 INFO Header | labelled revision date | 21/07/2026
+2026-12-13 22:00:19,827 INFO Asking qwen3-vl:2b-instruct for revision date | candidates={'A': '22-11-2018', 'B': '21-7-2026', 'C': '7-12-2023'}
+2026-12-13 22:00:40,507 INFO Ollama revision date | elapsed=20.679s
+2026-12-13 22:00:40,507 INFO Model choice for revision date = 'B'
+2026-12-13 22:00:40,540 INFO Section 2.2 | codes=['H224', 'H304', 'H315', 'H336', 'H411']
+2026-12-13 22:00:40,541 INFO assSDS-123006278.pdf | ok
+2026-12-13 22:00:40,541 INFO Reading assSDS-128374293.pdf
+2026-12-13 22:00:40,591 INFO Section 1.1 | candidate='BISON KIT TRANSPARANT' coverage=full
+2026-12-13 22:00:40,591 INFO Section 1.1 | candidate='BIS CONTACT KIT TR BD 100ML*6 NLFR' coverage=none
+2026-12-13 22:00:40,591 INFO Section 1.1 | Picked last name in drawing order | 'BIS CONTACT KIT TR BD 100ML*6 NLFR'
+2026-12-13 22:00:40,607 INFO Asking qwen3-vl:2b-instruct for trade name | candidates={'A': 'BISON KIT TRANSPARANT', 'B': 'BIS CONTACT KIT TR BD 100ML*6 NLFR'}
+2026-12-13 22:01:03,894 INFO Ollama trade name | elapsed=23.288s
+2026-12-13 22:01:03,894 INFO Model choice for trade name = 'B'
+2026-12-13 22:01:03,904 INFO Header | labelled revision date | 20/04/2026
+2026-12-13 22:01:03,961 INFO Asking qwen3-vl:2b-instruct for revision date | candidates={'A': '08.07.2026', 'B': '20.04.2026'}
+2026-12-13 22:01:31,104 INFO Ollama revision date | elapsed=27.146s
+2026-12-13 22:01:31,104 INFO Model choice for revision date = 'B'
+2026-12-13 22:01:31,185 INFO Section 2.2 | codes=['H225', 'H319', 'H336', 'EUH066']
+2026-12-13 22:01:31,187 INFO assSDS-128374293.pdf | ok
+2026-12-13 22:01:31,187 INFO Finished | files=3 errors=0 output=check.csv
