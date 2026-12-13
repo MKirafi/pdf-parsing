@@ -1,9 +1,24 @@
-"""Find the trade name beside its label in section 1.1."""
+"""Locate SDS headings and read the trade-name row in PDF drawing order.
 
+PDF positions start at the top left. A bounding box is a rectangle around
+something on the page, with x increasing rightwards and y downwards.
+
+    (x0, y0) +----------------+
+             |  Handelsnaam   |   Mareva Finish 24
+             +----------------+ (x1, y1)
+
+The label tells us where to look for names. Each name has its own rectangle
+so we can check whether a later drawing covered that particular value.
+"""
+
+import logging
 import re
 from collections.abc import Iterator
+from itertools import pairwise
 
 import pymupdf
+
+log = logging.getLogger(__name__)
 
 NAME_LABELS = ("Handelsnaam", "Trade name", "Product name")
 INVISIBLE_TEXT = 3  # PDF rendering mode for searchable text drawn without ink.
@@ -96,24 +111,80 @@ def value_on_row(span: dict, label: pymupdf.Rect) -> tuple[str, pymupdf.Rect]:
     return name.strip(), bounds
 
 
-def name_on_row(page: pymupdf.Page, label: pymupdf.Rect) -> str:
-    """Accept an unambiguous row with a single unobstructed name."""
+def coverage(bounds: pymupdf.Rect, later_drawings: list) -> str:
+    """Return "full", "partial" or "none" for how much later drawings hide a value."""
+    for kind, box in later_drawings:
+        if kind not in ("fill-image", "fill-path"):
+            continue
+
+        # Compare whole PDF points. In the first sample the mask and the
+        # text end at 218.91 and 218.98 points, visually the same edge.
+        mask = pymupdf.Rect(box)
+        if mask.round().contains(bounds.round()):
+            return "full"
+        if mask.intersects(bounds):
+            return "partial"
+
+    return "none"
+
+
+def row_values(
+    page: pymupdf.Page, label: pymupdf.Rect
+) -> list[tuple[str, pymupdf.Rect, str]]:
+    """Return (text, bounds, coverage) for each value on the name row."""
+    # get_bboxlog lists the page's drawing operations in order. The seqno
+    # of a text span is its index in that list.
     drawings = page.get_bboxlog()
-    names = []
+    values = []
 
     for span in page.get_texttrace():
+        # The text trace reports invisible render mode and zero opacity
+        # separately. text_lines sees both as alpha zero.
         if span["type"] == INVISIBLE_TEXT or span["opacity"] == 0:
+            continue
+
+        # Skip whole spans above or below the label before inspecting letters.
+        span_box = pymupdf.Rect(span["bbox"])
+        if span_box.y1 < label.y0 or span_box.y0 > label.y1:
             continue
 
         text, bounds = value_on_row(span, label)
         if not text:
             continue
 
-        for kind, box in drawings[span["seqno"] + 1 :]:
-            if kind in ("fill-image", "fill-path") and bounds.intersects(box):
-                raise ValueError("Trade name may be covered")
-        names.append(text)
+        # Only operations after this span can draw over it.
+        later = drawings[span["seqno"] + 1 :]
+        values.append((text, bounds, coverage(bounds, later)))
 
-    if len(names) != 1:
-        raise ValueError("Expected one trade name on the row")
-    return names[0]
+    return values
+
+
+def name_candidates(page: pymupdf.Page, label: pymupdf.Rect) -> tuple[list[str], bool]:
+    """Return the names on the row and whether the last one is hidden as well."""
+    values = row_values(page, label)
+    for text, _, coverage_type in values:
+        log.info("Section 1.1 | candidate=%r coverage=%s", text, coverage_type)
+
+    if not values:
+        raise ValueError("No trade-name candidates in section 1.1")
+
+    if any(hidden == "partial" for _, _, hidden in values):
+        raise ValueError("Trade name may be partially covered")
+
+    # A PDF can draw the old name, a white rectangle, then the new name.
+    # Accept a later value only if it was drawn over a fully hidden one.
+    # Two visible values could be separate columns, e.g. a name and an
+    # article number. Drawing order alone cannot tell them apart.
+    for previous, current in pairwise(values):
+        _, previous_bounds, previous_hidden = previous
+        _, current_bounds, _ = current
+
+        if previous_hidden != "full":
+            raise ValueError("Several visible values on the name row")
+        if not previous_bounds.intersects(current_bounds):
+            raise ValueError("Separate values on the name row")
+
+    names = [text for text, _, _ in values]
+    last_hidden = values[-1][2] == "full"
+
+    return names, last_hidden

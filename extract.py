@@ -1,8 +1,9 @@
-"""Read individual fields from an SDS."""
+"""Extract each SDS field independently so a failure preserves the other values."""
 
 import logging
 import re
 from datetime import datetime
+from pathlib import Path
 
 import pymupdf
 
@@ -36,7 +37,20 @@ NO_STATEMENTS = re.compile(
 def trade_name(page: pymupdf.Page) -> str:
     """Read the visible value beside the name label in section 1.1."""
     label = reader.find_name_label(page)
-    return reader.name_on_row(page, label)
+    names, covered = reader.name_candidates(page, label)
+
+    # A final image can contain a different name from the text beneath it.
+    if covered:
+        raise ValueError("Trade name may be covered")
+
+    # The reader has checked that every earlier value was covered.
+    name = names[-1]
+    if len(names) == 1:
+        log.info("Section 1.1 | single trade name | %r", name)
+    else:
+        log.info("Section 1.1 | Picked last name in drawing order | %r", name)
+
+    return name
 
 
 def parse_date(value: str) -> str:
@@ -104,3 +118,36 @@ def hazard_codes(document: pymupdf.Document) -> list[str]:
     log.info("Section 2.2 | codes=%s", codes)
 
     return codes
+
+
+def extract_pdf(path: Path) -> dict:
+    """Build one CSV row. A failed field stays empty and gets a reason."""
+    row = {
+        "source_file": path.name,
+        "trade_name": "",
+        "revision_date": "",
+        "hazard_statements": "",
+    }
+    errors = []
+
+    with pymupdf.open(path) as document:
+        first_page = document[0]
+
+        try:
+            row["trade_name"] = trade_name(first_page)
+        except ValueError as exc:
+            errors.append(f"trade_name: {exc}")
+
+        try:
+            row["revision_date"] = revision_date(first_page)
+        except ValueError as exc:
+            errors.append(f"revision_date: {exc}")
+
+        try:
+            row["hazard_statements"] = ", ".join(hazard_codes(document))
+        except ValueError as exc:
+            errors.append(f"hazard_statements: {exc}")
+
+    row["error"] = " | ".join(errors)
+
+    return row

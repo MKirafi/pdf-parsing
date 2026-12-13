@@ -1,7 +1,90 @@
+"""Verify the supplied sheets and deliberately ambiguous examples without a server."""
+
+import logging
+from pathlib import Path
+
 import pymupdf
 import pytest
 
-from extract import hazard_codes, revision_date, trade_name
+from extract import extract_pdf, hazard_codes, revision_date, trade_name
+
+ROOT = Path(__file__).resolve().parents[1]
+INPUT = ROOT / "input"
+FIXTURES = ROOT / "tests" / "fixtures"
+
+# Transcribed from the rendered pages, including Bison's EUH066 on page two.
+SAMPLES = [
+    (
+        "assSDS-120636860.pdf",
+        "GRF SILICONE S-200 TR CQ 300ML*12 L001",
+        "15/07/2026",
+        "EUH208, EUH210",
+    ),
+    (
+        "assSDS-123006278.pdf",
+        "Kroon-Oil Fuel Optimix 2T",
+        "21/07/2026",
+        "H224, H304, H315, H336, H411",
+    ),
+    (
+        "assSDS-128374293.pdf",
+        "BIS CONTACT KIT TR BD 100ML*6 NLFR",
+        "20/04/2026",
+        "H225, H319, H336, EUH066",
+    ),
+]
+
+
+@pytest.mark.parametrize("filename,name,date,codes", SAMPLES)
+def test_supplied_documents(filename, name, date, codes):
+    row = extract_pdf(INPUT / filename)
+
+    assert row == {
+        "source_file": filename,
+        "trade_name": name,
+        "revision_date": date,
+        "hazard_statements": codes,
+        "error": "",
+    }
+
+
+def test_overlay_log_includes_both_names_and_coverage(caplog):
+    with caplog.at_level(logging.INFO):
+        extract_pdf(INPUT / SAMPLES[0][0])
+    assert "candidate='Super Silicone Kitchen' coverage=full" in caplog.text
+    assert f"candidate='{SAMPLES[0][1]}' coverage=none" in caplog.text
+
+
+@pytest.mark.parametrize("filename", ["numbers-in-body.pdf", "invisible-text.pdf"])
+def test_layout_variations(filename):
+    row = extract_pdf(FIXTURES / filename)
+    assert row["trade_name"] == "Mareva Finish 24"
+    assert row["hazard_statements"] == "H315, EUH066"
+    assert row["error"] == ""
+
+
+@pytest.mark.parametrize(
+    "filename,field,reason",
+    [
+        ("two-columns.pdf", "trade_name", "Several visible values"),
+        ("invalid-date.pdf", "revision_date", "Invalid revision date"),
+        ("conflicting-dates.pdf", "revision_date", "Conflicting revision dates"),
+        ("broken-boundary.pdf", "hazard_statements", "Missing section 2.3"),
+        ("statement-without-code.pdf", "hazard_statements", "No explicit hazard codes"),
+    ],
+)
+def test_one_failed_field_keeps_the_others(filename, field, reason):
+    row = extract_pdf(FIXTURES / filename)
+    assert row[field] == ""
+    assert row["error"].startswith(f"{field}: {reason}")
+    assert sum(not value for value in row.values()) == 1
+
+
+def test_scan_has_no_extractable_fields():
+    row = extract_pdf(FIXTURES / "scan.pdf")
+    for field in ("trade_name", "revision_date", "hazard_statements"):
+        assert row[field] == ""
+        assert field in row["error"]
 
 
 def test_inline_ufi_is_excluded():
@@ -11,6 +94,14 @@ def test_inline_ufi_is_excluded():
             (50, 50), "1.1 Product identifier\nTrade name: Oil 2T UFI: ABCD\n1.2 Uses"
         )
         assert trade_name(page) == "Oil 2T"
+
+
+def test_a_partial_mask_does_not_count_as_a_replacement():
+    with pymupdf.open(FIXTURES / "numbers-in-body.pdf") as document:
+        page = document[0]
+        page.draw_rect((230, 153, 339, 171), color=None, fill=(1, 1, 1))
+        with pytest.raises(ValueError, match="partially covered"):
+            trade_name(page)
 
 
 @pytest.mark.parametrize("label", ["Revision date", "Date of revision", "Revisiedatum"])
