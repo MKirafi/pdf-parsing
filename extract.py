@@ -1,0 +1,106 @@
+"""Read individual fields from an SDS."""
+
+import logging
+import re
+from datetime import datetime
+
+import pymupdf
+
+import reader
+
+log = logging.getLogger(__name__)
+
+# Regex matching a date, accepting day-first dates such as 21-7-2026. 
+DATE = r"\b\d{1,2}[./-]\d{1,2}[./-]\d{4}\b"
+# Matching revision labels. [ \t] keeps the label and date on one line
+# to account for column formatting.
+REVISION = re.compile(
+    r"\b(?:revision date|date of revision|revisiedatum|herzien op|datum herziening)"
+    rf"[ \t]*:?[ \t]*({DATE})",
+    re.IGNORECASE,
+)
+
+# Harazrd code matching. Allow a gap in "H 225" or "EUH-066". Capture 
+# suffixes so that H361f cannot silently turn into H361 or disappear 
+# from a list of other codes.
+HAZARD = re.compile(r"\b(EUH|H)[ \t-]*(\d{3})([A-Za-z]*)\b")
+
+# "Not applicable" elsewhere in 2.2 might refer to a pictogram or signal word.
+NO_STATEMENTS = re.compile(
+    r"(?:gevarenaanduidingen|hazard statements?)\s*(?:\(CLP\))?\s*:?\s*"
+    r"(?:niet van toepassing|not applicable)\b",
+    re.IGNORECASE,
+)
+
+
+def trade_name(page: pymupdf.Page) -> str:
+    """Read the visible value beside the name label in section 1.1."""
+    label = reader.find_name_label(page)
+    return reader.name_on_row(page, label)
+
+
+def parse_date(value: str) -> str:
+    """Validate the calendar date and return dd/mm/yyyy."""
+    normalized = value.replace(".", "/").replace("-", "/")
+
+    try:
+        date = datetime.strptime(normalized, "%d/%m/%Y")
+    except ValueError as exc:
+        raise ValueError(f"Invalid revision date {value}") from exc
+
+    return date.strftime("%d/%m/%Y")
+
+
+def revision_date(page: pymupdf.Page) -> str:
+    """Read the labelled revision date from the first-page header."""
+    text = page.get_text()
+
+    heading = reader.PRODUCT_IDENTIFIER.search(text)
+    if not heading:
+        raise ValueError("Cannot locate the end of the header")
+
+    header = text[: heading.start()]
+    dates = {parse_date(value) for value in REVISION.findall(header)}
+
+    # Duplicate dates are fine, conflicts are not.
+    if len(dates) > 1:
+        raise ValueError("Conflicting revision dates in the header")
+
+    if not dates:
+        raise ValueError("No labelled revision date in the header")
+
+    labelled = dates.pop()
+    log.info("Header | labelled revision date | %s", labelled)
+    return labelled
+
+
+def hazard_codes(document: pymupdf.Document) -> list[str]:
+    """Collect mixture codes from section 2.2, including supplemental EUH codes."""
+    # A page break can separate the H and EUH statements. Keep newlines so
+    # a heading at the top of the next page still matches the anchored regex.
+    text = "\n".join(page.get_text() for page in document)
+
+    start = reader.LABEL_ELEMENTS.search(text)
+    if not start:
+        raise ValueError("Missing section 2.2 heading")
+
+    end = reader.OTHER_HAZARDS.search(text, start.end())
+    if not end:
+        raise ValueError("Missing section 2.3 heading")
+
+    section = text[start.end() : end.start()]
+    codes = []
+
+    for prefix, digits, suffix in HAZARD.findall(section):
+        code = prefix + digits
+        if suffix:
+            raise ValueError(f"Unsupported hazard code format: {code}{suffix}")
+        if code not in codes:
+            codes.append(code)
+
+    if not codes and not NO_STATEMENTS.search(section):
+        raise ValueError("No explicit hazard codes or indication of non-applicability")
+
+    log.info("Section 2.2 | codes=%s", codes)
+
+    return codes

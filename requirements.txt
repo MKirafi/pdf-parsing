@@ -1,0 +1,2 @@
+PyMuPDF==1.26.3
+pytest==9.2.0
