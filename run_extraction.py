@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pymupdf
 
+import llm
 from extract import extract_pdf
 
 log = logging.getLogger(__name__)
@@ -44,6 +45,12 @@ def parse_args() -> argparse.Namespace:
         type=Path,
         default=Path("output/products.csv"),
     )
+    parser.add_argument(
+        "--llm",
+        choices=["off", "on"],
+        default="off",
+        help="Use Ollama to check names and revision dates against the page.",
+    )
 
     args = parser.parse_args()
     if args.output.suffix.lower() != ".csv":
@@ -52,8 +59,8 @@ def parse_args() -> argparse.Namespace:
     return args
 
 
-def setup_logging() -> None:
-    log_path = Path("logs") / f"{datetime.now():%Y%m%d-%H%M%S}.log"
+def setup_logging(mode: str) -> None:
+    log_path = Path("logs") / f"{datetime.now():%Y%m%d-%H%M%S}-{mode}.log"
     log_path.parent.mkdir(exist_ok=True)
 
     logging.basicConfig(
@@ -67,13 +74,16 @@ def setup_logging() -> None:
     logging.getLogger("httpx").setLevel(logging.WARNING)
 
     log.info(
-        "Python %s | PyMuPDF %s",
+        "Python %s | PyMuPDF %s | llm=%s",
         platform.python_version(),
         pymupdf.__version__,
+        mode,
     )
+    if mode != "off":
+        log.info("Configured model=%s settings=%s think=False", llm.MODEL, llm.SETTINGS)
 
 
-def run(files: list[Path], output: Path) -> int:
+def run(files: list[Path], mode: str, output: Path) -> int:
     """Write all rows and return the number of files with errors."""
     output.parent.mkdir(parents=True, exist_ok=True)
     failures = 0
@@ -86,7 +96,7 @@ def run(files: list[Path], output: Path) -> int:
             log.info("Reading %s", path.name)
 
             try:
-                row = extract_pdf(path)
+                row = extract_pdf(path, mode)
             except Exception as exc:
                 # A damaged PDF still gets a row and the run continues.
                 log.exception("Cannot read %s", path.name)
@@ -109,9 +119,9 @@ def run(files: list[Path], output: Path) -> int:
 
 def main() -> int:
     args = parse_args()
-    setup_logging()
+    setup_logging(args.llm)
 
-    failures = run(args.files, args.output)
+    failures = run(args.files, args.llm, args.output)
     return 1 if failures else 0
 
 

@@ -188,3 +188,19 @@ def name_candidates(page: pymupdf.Page, label: pymupdf.Rect) -> tuple[list[str],
     last_hidden = values[-1][2] == "full"
 
     return names, last_hidden
+
+
+def render_name_row(page: pymupdf.Page, label: pymupdf.Rect) -> bytes:
+    # Include the label and a little padding so its edges are readable.
+    crop = pymupdf.Rect(label.x0 - 3, label.y0 - 2, page.rect.width, label.y1 + 2)
+    return page.get_pixmap(clip=crop, dpi=240).tobytes("png")
+
+
+def render_header(page: pymupdf.Page) -> bytes:
+    """Render the top of the page down to heading 1.1, where the dates are."""
+    for text, box in text_lines(page):
+        if PRODUCT_IDENTIFIER.match(text):
+            crop = pymupdf.Rect(0, 0, page.rect.width, box.y0)
+            return page.get_pixmap(clip=crop, dpi=240).tobytes("png")
+
+    raise ValueError("Could not locate heading 1.1")

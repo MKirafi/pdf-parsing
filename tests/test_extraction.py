@@ -3,6 +3,7 @@
 import csv
 import logging
 from pathlib import Path
+from unittest.mock import patch
 
 import pymupdf
 import pytest
@@ -39,7 +40,9 @@ SAMPLES = [
 
 @pytest.mark.parametrize("filename,name,date,codes", SAMPLES)
 def test_supplied_documents(filename, name, date, codes):
-    row = extract_pdf(INPUT / filename)
+    with patch("llm.choose") as model:
+        row = extract_pdf(INPUT / filename)
+        model.assert_not_called()
 
     assert row == {
         "source_file": filename,
@@ -59,7 +62,7 @@ def test_overlay_log_includes_both_names_and_coverage(caplog):
 
 @pytest.mark.parametrize("filename", ["numbers-in-body.pdf", "invisible-text.pdf"])
 def test_layout_variations(filename):
-    row = extract_pdf(FIXTURES / filename)
+    row = extract_pdf(FIXTURES / filename, "off")
     assert row["trade_name"] == "Mareva Finish 24"
     assert row["hazard_statements"] == "H315, EUH066"
     assert row["error"] == ""
@@ -76,14 +79,14 @@ def test_layout_variations(filename):
     ],
 )
 def test_one_failed_field_keeps_the_others(filename, field, reason):
-    row = extract_pdf(FIXTURES / filename)
+    row = extract_pdf(FIXTURES / filename, "off")
     assert row[field] == ""
     assert row["error"].startswith(f"{field}: {reason}")
     assert sum(not value for value in row.values()) == 1
 
 
 def test_scan_has_no_extractable_fields():
-    row = extract_pdf(FIXTURES / "scan.pdf")
+    row = extract_pdf(FIXTURES / "scan.pdf", "off")
     for field in ("trade_name", "revision_date", "hazard_statements"):
         assert row[field] == ""
         assert field in row["error"]
@@ -95,7 +98,7 @@ def test_inline_ufi_is_excluded():
         page.insert_text(
             (50, 50), "1.1 Product identifier\nTrade name: Oil 2T UFI: ABCD\n1.2 Uses"
         )
-        assert trade_name(page) == "Oil 2T"
+        assert trade_name(page, "off") == "Oil 2T"
 
 
 def test_a_partial_mask_does_not_count_as_a_replacement():
@@ -103,7 +106,7 @@ def test_a_partial_mask_does_not_count_as_a_replacement():
         page = document[0]
         page.draw_rect((230, 153, 339, 171), color=None, fill=(1, 1, 1))
         with pytest.raises(ValueError, match="partially covered"):
-            trade_name(page)
+            trade_name(page, "off")
 
 
 @pytest.mark.parametrize("label", ["Revision date", "Date of revision", "Revisiedatum"])
@@ -111,7 +114,7 @@ def test_day_first_revision_date(label):
     with pymupdf.open() as document:
         page = document.new_page()
         page.insert_text((50, 50), f"{label}: 1/2/2026\n1.1 Product identifier")
-        assert revision_date(page) == "01/02/2026"
+        assert revision_date(page, "off") == "01/02/2026"
 
 
 @pytest.mark.parametrize(
@@ -138,11 +141,24 @@ def test_unsupported_suffix_cannot_disappear_from_a_list():
             hazard_codes(document)
 
 
+def test_forced_check_flags_disagreement_with_a_labelled_revision():
+    with pymupdf.open() as document, patch("llm.choose") as model:
+        page = document.new_page()
+        page.insert_text(
+            (50, 50),
+            "Revision date: 20/05/2026\nValid until: 30/06/2027\n1.1 Product identifier",
+        )
+        model.return_value = "30/06/2027"
+        with pytest.raises(ValueError, match="conflicts"):
+            revision_date(page, "on")
+        assert model.call_args.args[2] == ["20/05/2026", "30/06/2027"]
+
+
 def test_batch_continues_after_a_damaged_pdf(tmp_path):
     broken = tmp_path / "unreadable.pdf"
     broken.write_bytes(b"invalid")
     output = tmp_path / "products.csv"
-    assert run([broken, INPUT / SAMPLES[0][0]], output) == 1
+    assert run([broken, INPUT / SAMPLES[0][0]], "off", output) == 1
 
     with output.open(encoding="utf-8", newline="") as stream:
         failed, valid = csv.DictReader(stream)

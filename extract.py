@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pymupdf
 
+import llm
 import reader
 
 log = logging.getLogger(__name__)
@@ -34,7 +35,7 @@ NO_STATEMENTS = re.compile(
 )
 
 
-def trade_name(page: pymupdf.Page) -> str:
+def trade_name(page: pymupdf.Page, mode: str) -> str:
     """Read the visible value beside the name label in section 1.1."""
     label = reader.find_name_label(page)
     names, covered = reader.name_candidates(page, label)
@@ -49,6 +50,13 @@ def trade_name(page: pymupdf.Page) -> str:
         log.info("Section 1.1 | single trade name | %r", name)
     else:
         log.info("Section 1.1 | Picked last name in drawing order | %r", name)
+
+    if mode == "on":
+        choice = llm.choose("trade name", reader.render_name_row(page, label), names)
+        if choice != name:
+            raise ValueError(
+                f"Visible name {name!r} conflicts with model choice {choice!r}"
+            )
 
     return name
 
@@ -65,7 +73,7 @@ def parse_date(value: str) -> str:
     return date.strftime("%d/%m/%Y")
 
 
-def revision_date(page: pymupdf.Page) -> str:
+def revision_date(page: pymupdf.Page, mode: str) -> str:
     """Read the labelled revision date from the first-page header."""
     text = page.get_text()
 
@@ -85,7 +93,19 @@ def revision_date(page: pymupdf.Page) -> str:
 
     labelled = dates.pop()
     log.info("Header | labelled revision date | %s", labelled)
-    return labelled
+    if mode != "on":
+        return labelled
+
+    candidates = list(dict.fromkeys(re.findall(DATE, header)))
+    choice = llm.choose("revision date", reader.render_header(page), candidates)
+    selected = parse_date(choice)
+
+    if selected != labelled:
+        raise ValueError(
+            f"Labelled date {labelled} conflicts with model choice {selected}"
+        )
+
+    return selected
 
 
 def hazard_codes(document: pymupdf.Document) -> list[str]:
@@ -120,7 +140,7 @@ def hazard_codes(document: pymupdf.Document) -> list[str]:
     return codes
 
 
-def extract_pdf(path: Path) -> dict:
+def extract_pdf(path: Path, mode: str = "off") -> dict:
     """Build one CSV row. A failed field stays empty and gets a reason."""
     row = {
         "source_file": path.name,
@@ -134,12 +154,12 @@ def extract_pdf(path: Path) -> dict:
         first_page = document[0]
 
         try:
-            row["trade_name"] = trade_name(first_page)
+            row["trade_name"] = trade_name(first_page, mode)
         except ValueError as exc:
             errors.append(f"trade_name: {exc}")
 
         try:
-            row["revision_date"] = revision_date(first_page)
+            row["revision_date"] = revision_date(first_page, mode)
         except ValueError as exc:
             errors.append(f"revision_date: {exc}")
 
